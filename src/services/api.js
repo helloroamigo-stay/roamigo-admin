@@ -169,6 +169,16 @@ export const uploadAPI = {
       },
     });
   },
+  uploadPropertyVideo: (file, propertyId) => {
+    const formData = new FormData();
+    formData.append('video', file);
+    const url = propertyId ? `/upload/property-video?propertyId=${propertyId}` : '/upload/property-video';
+    return apiClient.post(url, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+  },
 };
 
 export default apiClient;

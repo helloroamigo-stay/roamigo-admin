@@ -43,7 +43,26 @@ const STANDARD_AMENITIES = [
   'Toiletries',
   'Wardrobe',
   'Towels',
-  'Outdoor Sitting Area'
+  'Outdoor Sitting Area',
+  'Bonfire',
+  'AC',
+  'Jacuzzi',
+  'Shared Pool',
+  'Home Theatre',
+  'Sports Turf',
+  'Bar',
+  'Bathtub',
+  'Hair Dryer',
+  'Iron',
+  'Steam/Sauna',
+  'Heater',
+  'Heated Floor',
+  'Wheelchair Friendly',
+  'Workstation',
+  'Electric Blanket',
+  'Padel',
+  'Pickle Ball',
+  'EV Charging Station',
 ];
 
 export const PropertyFormModal = ({

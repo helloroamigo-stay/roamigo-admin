@@ -107,7 +107,44 @@ const PropertyCalendarPage = () => {
   const isTouchDraggingRef = useRef(false);
   const touchAnchorRef = useRef(null);
   const touchHasMovedRef = useRef(false);
+  const touchStartPosRef = useRef({ x: 0, y: 0 });
   const lastTouchEndTimeRef = useRef(0);
+
+  // Movement (px) beyond which a touch is treated as a scroll, not a tap
+  const TOUCH_TAP_SLOP = 10;
+
+  // Select a full inclusive range between two dates
+  const applyDateRange = (a, b) => {
+    const start = b.isBefore(a, "day") ? b : a;
+    const end = b.isBefore(a, "day") ? a : b;
+    const rangeDates = [];
+    let curr = start.clone();
+    while (curr.isBefore(end, "day") || curr.isSame(end, "day")) {
+      rangeDates.push(curr.format("YYYY-MM-DD"));
+      curr = curr.add(1, "day");
+    }
+    shiftAnchorRef.current = start;
+    setSelectedCustomDates(rangeDates);
+    setSelectedDate(start);
+    setSelectionRange([start, end]);
+    setCustomRateRange([start, end]);
+    setBlockRange([start, end]);
+    setReleaseRange([start, end]);
+  };
+
+  // Tap-to-select: first tap picks a date, a second tap on another date selects the range
+  const handleTapSelect = (date) => {
+    if (!date || date.isBefore(dayjs(), "day")) return;
+    const dStr = date.format("YYYY-MM-DD");
+    if (
+      selectedCustomDates.length === 1 &&
+      selectedCustomDates[0] !== dStr
+    ) {
+      applyDateRange(dayjs(selectedCustomDates[0]), date);
+      return;
+    }
+    handleSelectDate(date);
+  };
 
   const handleSelectDate = (date) => {
     if (!date || date.isBefore(dayjs(), "day")) return;
@@ -1061,69 +1098,36 @@ const PropertyCalendarPage = () => {
       }
     };
 
+    // Never block native scrolling: a finger that moves past the slop is a scroll, not a tap.
     const handleGlobalTouchMove = (e) => {
-      if (!isTouchDraggingRef.current || !touchAnchorRef.current) return;
+      if (!isTouchDraggingRef.current || touchHasMovedRef.current) return;
       const touch = e.touches[0];
       if (!touch) return;
-      const el = document.elementFromPoint(touch.clientX, touch.clientY);
-      const cellEl = el?.closest('[data-calendar-cell="true"]');
-      if (cellEl) {
-        const dStr = cellEl.getAttribute('data-date');
-        if (dStr) {
-          const hoveredDate = dayjs(dStr);
-          if (!hoveredDate.isBefore(dayjs(), "day")) {
-            if (e.cancelable) {
-              e.preventDefault();
-            }
-            if (!hoveredDate.isSame(touchAnchorRef.current, "day")) {
-              touchHasMovedRef.current = true;
-            }
-            const anchor = touchAnchorRef.current;
-            const start = hoveredDate.isBefore(anchor, "day") ? hoveredDate : anchor;
-            const end = hoveredDate.isBefore(anchor, "day") ? anchor : hoveredDate;
-            setSelectionRange([start, end]);
-          }
-        }
+      const dx = Math.abs(touch.clientX - touchStartPosRef.current.x);
+      const dy = Math.abs(touch.clientY - touchStartPosRef.current.y);
+      if (dx > TOUCH_TAP_SLOP || dy > TOUCH_TAP_SLOP) {
+        touchHasMovedRef.current = true;
       }
     };
 
-    const handleGlobalTouchEnd = () => {
+    const handleGlobalTouchEnd = (e) => {
       if (!isTouchDraggingRef.current) return;
-      lastTouchEndTimeRef.current = Date.now();
-      const wasDragging = touchHasMovedRef.current;
+      const wasScrolling = touchHasMovedRef.current;
       const anchor = touchAnchorRef.current;
       isTouchDraggingRef.current = false;
       touchAnchorRef.current = null;
       touchHasMovedRef.current = false;
 
-      if (
-        wasDragging &&
-        selectionRange &&
-        selectionRange[0] &&
-        selectionRange[1] &&
-        !selectionRange[0].isSame(selectionRange[1], "day")
-      ) {
-        const [start, end] = selectionRange;
-        const rangeDates = [];
-        let curr = start.clone();
-        while (curr.isBefore(end, "day") || curr.isSame(end, "day")) {
-          rangeDates.push(curr.format("YYYY-MM-DD"));
-          curr = curr.add(1, "day");
-        }
-        setSelectedCustomDates(rangeDates);
-        setSelectedDate(start);
-        setCustomRateRange([start, end]);
-        setBlockRange([start, end]);
-        setReleaseRange([start, end]);
-      } else if (anchor) {
-        if (selectedCustomDates.length <= 1) {
-          handleSelectDate(anchor);
-        }
-      }
+      // Scroll, cancelled touch, or no target: change nothing
+      if (wasScrolling || e.type === "touchcancel" || !anchor) return;
+
+      // Suppress the synthesized click that follows a tap
+      lastTouchEndTimeRef.current = Date.now();
+      handleTapSelect(anchor);
     };
 
     window.addEventListener("mouseup", handleGlobalMouseUp);
-    window.addEventListener("touchmove", handleGlobalTouchMove, { passive: false });
+    window.addEventListener("touchmove", handleGlobalTouchMove, { passive: true });
     window.addEventListener("touchend", handleGlobalTouchEnd);
     window.addEventListener("touchcancel", handleGlobalTouchEnd);
 
@@ -1493,15 +1497,17 @@ const PropertyCalendarPage = () => {
     setSelectionRange([start, end]);
   };
 
-  const handleCellTouchStart = (current) => {
+  // Touch start only records the candidate cell; selection happens on touchend if it was a tap
+  const handleCellTouchStart = (current, e) => {
     if (!current || current.isBefore(dayjs(), "day")) return;
+    const touch = e?.touches?.[0];
+    touchStartPosRef.current = {
+      x: touch ? touch.clientX : 0,
+      y: touch ? touch.clientY : 0,
+    };
     isTouchDraggingRef.current = true;
     touchAnchorRef.current = current;
     touchHasMovedRef.current = false;
-    const currentStr = current.format("YYYY-MM-DD");
-    setSelectedCustomDates([currentStr]);
-    setSelectedDate(current);
-    setSelectionRange([current, current]);
   };
 
   // Discrete Multi-Date Handlers (Shift+Click selected dates)
@@ -1893,7 +1899,7 @@ const PropertyCalendarPage = () => {
         data-calendar-cell="true"
         onMouseDown={isPast ? undefined : (e) => handleCellMouseDown(current, e)}
         onMouseEnter={isPast ? undefined : () => handleCellMouseEnter(current)}
-        onTouchStart={isPast ? undefined : () => handleCellTouchStart(current)}
+        onTouchStart={isPast ? undefined : (e) => handleCellTouchStart(current, e)}
         onClick={
           isPast
             ? undefined

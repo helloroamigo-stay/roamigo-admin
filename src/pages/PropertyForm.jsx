@@ -66,6 +66,25 @@ const STANDARD_AMENITIES = [
   "Wardrobe",
   "Towels",
   "Outdoor Sitting Area",
+  "Bonfire",
+  "AC",
+  "Jacuzzi",
+  "Shared Pool",
+  "Home Theatre",
+  "Sports Turf",
+  "Bar",
+  "Bathtub",
+  "Hair Dryer",
+  "Iron",
+  "Steam/Sauna",
+  "Heater",
+  "Heated Floor",
+  "Wheelchair Friendly",
+  "Workstation",
+  "Electric Blanket",
+  "Padel",
+  "Pickle Ball",
+  "EV Charging Station",
 ];
 
 const PropertyForm = () => {
@@ -104,6 +123,7 @@ const PropertyForm = () => {
     country: "India",
     googleMapsUrl: "",
     images: [], // Array of string URLs/paths
+    video: "",
     tagline: "",
     collectionId: "",
     amenities: [],
@@ -124,6 +144,7 @@ Early check-in and late check-out is subject to availability (at an additional f
   });
 
   const [uploadingImages, setUploadingImages] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [draggedImageIndex, setDraggedImageIndex] = useState(null);
 
@@ -200,6 +221,7 @@ Early check-in and late check-out is subject to availability (at an additional f
         country: p.country || "India",
         googleMapsUrl: p.googleMapsUrl || "",
         images: p.images || [],
+        video: p.video || "",
         collectionId: p.collectionId?._id || p.collectionId || "",
         collections:
           Array.isArray(p.collections) && p.collections.length > 0
@@ -282,6 +304,31 @@ Early check-in and late check-out is subject to availability (at an additional f
     }
 
     return false; // Stop Ant Design default XHR upload
+  };
+
+  const handleVideoUpload = async (file) => {
+    if (!file) return false;
+    if (!file.type.startsWith("video/")) {
+      message.error("Please choose an MP4, WEBM, or MOV video.");
+      return false;
+    }
+    try {
+      setUploadingVideo(true);
+      const res = await uploadAPI.uploadPropertyVideo(file, id);
+      const videoUrl = res.data?.videoUrl || res.videoUrl || "";
+      if (videoUrl) {
+        setForm((prev) => ({ ...prev, video: videoUrl }));
+        message.success("Video uploaded. Saving replaces any previous video.");
+      } else {
+        message.error("Upload completed, but no video path returned.");
+      }
+    } catch (err) {
+      console.error(err);
+      message.error(err.message || "Video upload failed.");
+    } finally {
+      setUploadingVideo(false);
+    }
+    return false;
   };
 
   // Move Image Left / Right Reorder Handlers
@@ -998,6 +1045,54 @@ Early check-in and late check-out is subject to availability (at an additional f
                           </div>
                         ))}
                       </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-900">
+                          Property video
+                        </h4>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          One video only. Uploading another replaces the current one.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {form.video && (
+                          <button
+                            type="button"
+                            onClick={() => setForm({ ...form, video: "" })}
+                            className="text-xs font-bold text-rose-600 hover:underline"
+                          >
+                            Remove
+                          </button>
+                        )}
+                        <Upload
+                          accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+                          showUploadList={false}
+                          beforeUpload={handleVideoUpload}
+                          maxCount={1}
+                        >
+                          <button
+                            type="button"
+                            className="px-3 py-1.5 rounded-xl bg-brand-600 text-white text-xs font-bold"
+                          >
+                            {uploadingVideo
+                              ? "Uploading..."
+                              : form.video
+                                ? "Replace video"
+                                : "Upload video"}
+                          </button>
+                        </Upload>
+                      </div>
+                    </div>
+                    {form.video && (
+                      <video
+                        src={getFullUploadUrl(form.video)}
+                        controls
+                        className="w-full max-h-56 rounded-xl bg-black"
+                      />
                     )}
                   </div>
                 </div>
