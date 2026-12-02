@@ -88,9 +88,6 @@ const PropertyCalendarPage = () => {
   const [selectedDate, setSelectedDate] = useState(dayjs());
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
-  // Airbnb Drag-to-Select State & Refs
-  const [isMouseDown, setIsMouseDown] = useState(false);
-  const [dragAnchor, setDragAnchor] = useState(null);
   const [selectionRange, setSelectionRange] = useState(null);
   const [rangeCustomPrice, setRangeCustomPrice] = useState("");
   const [rangeExtraAdultPrice, setRangeExtraAdultPrice] = useState("");
@@ -99,9 +96,6 @@ const PropertyCalendarPage = () => {
   // Multi-date discrete selection state (array of 'YYYY-MM-DD')
   const [selectedCustomDates, setSelectedCustomDates] = useState([]);
 
-  const isMouseDownRef = useRef(false);
-  const dragAnchorRef = useRef(null);
-  const isDraggingRef = useRef(false);
   const shiftAnchorRef = useRef(null);
   const isShiftSelectingRef = useRef(false);
   const isTouchDraggingRef = useRef(false);
@@ -1056,48 +1050,8 @@ const PropertyCalendarPage = () => {
     fetchData();
   }, [id]);
 
-  // Window-level mouseup & touch listeners for Airbnb-style drag selection (Desktop & Mobile)
+  // Touch listeners distinguish a tap from a scroll. A moving finger never selects dates.
   useEffect(() => {
-    const handleGlobalMouseUp = () => {
-      if (isShiftSelectingRef.current) {
-        return;
-      }
-      if (isMouseDownRef.current) {
-        const wasDragging = isDraggingRef.current;
-        const anchor = dragAnchorRef.current;
-        isMouseDownRef.current = false;
-        dragAnchorRef.current = null;
-        isDraggingRef.current = false;
-        setIsMouseDown(false);
-
-        if (
-          wasDragging &&
-          selectionRange &&
-          selectionRange[0] &&
-          selectionRange[1] &&
-          !selectionRange[0].isSame(selectionRange[1], "day")
-        ) {
-          const [start, end] = selectionRange;
-          const rangeDates = [];
-          let curr = start.clone();
-          while (curr.isBefore(end, "day") || curr.isSame(end, "day")) {
-            rangeDates.push(curr.format("YYYY-MM-DD"));
-            curr = curr.add(1, "day");
-          }
-          setSelectedCustomDates(rangeDates);
-          setSelectedDate(start);
-          setCustomRateRange([start, end]);
-          setBlockRange([start, end]);
-          setReleaseRange([start, end]);
-          // setIsDrawerOpen(true);
-        } else if (anchor) {
-          if (selectedCustomDates.length <= 1) {
-            handleSelectDate(anchor);
-          }
-        }
-      }
-    };
-
     // Never block native scrolling: a finger that moves past the slop is a scroll, not a tap.
     const handleGlobalTouchMove = (e) => {
       if (!isTouchDraggingRef.current || touchHasMovedRef.current) return;
@@ -1126,13 +1080,11 @@ const PropertyCalendarPage = () => {
       handleTapSelect(anchor);
     };
 
-    window.addEventListener("mouseup", handleGlobalMouseUp);
     window.addEventListener("touchmove", handleGlobalTouchMove, { passive: true });
     window.addEventListener("touchend", handleGlobalTouchEnd);
     window.addEventListener("touchcancel", handleGlobalTouchEnd);
 
     return () => {
-      window.removeEventListener("mouseup", handleGlobalMouseUp);
       window.removeEventListener("touchmove", handleGlobalTouchMove);
       window.removeEventListener("touchend", handleGlobalTouchEnd);
       window.removeEventListener("touchcancel", handleGlobalTouchEnd);
@@ -1432,69 +1384,43 @@ const PropertyCalendarPage = () => {
     }
   };
 
-  // Drag-to-Select & Shift+Click Multi-Date Selection Handlers
+  // Shift/Ctrl/Cmd click toggles extra dates. A plain click selects only that date.
   const handleCellMouseDown = (current, e) => {
     if (e.button !== 0) return; // only left click
     if (!current || current.isBefore(dayjs(), "day")) return; // Prevent selection of past dates
 
     const isModifier = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (!isModifier) return;
+
     const currentStr = current.format("YYYY-MM-DD");
+    e.preventDefault();
+    e.stopPropagation();
+    isShiftSelectingRef.current = true;
+    setTimeout(() => {
+      isShiftSelectingRef.current = false;
+    }, 250);
 
-    if (isModifier) {
-      e.preventDefault();
-      e.stopPropagation();
-      isShiftSelectingRef.current = true;
-      setTimeout(() => {
-        isShiftSelectingRef.current = false;
-      }, 250);
+    setSelectedCustomDates((prev) => {
+      let next;
+      if (prev.includes(currentStr)) {
+        next = prev.filter((d) => d !== currentStr);
+      } else {
+        const base =
+          prev.length > 0
+            ? prev
+            : selectedDate
+              ? [selectedDate.format("YYYY-MM-DD")]
+              : [];
+        next = base.includes(currentStr) ? base : [...base, currentStr];
+      }
+      return [...new Set(next)].sort();
+    });
 
-      setSelectedCustomDates((prev) => {
-        let next;
-        if (prev.includes(currentStr)) {
-          next = prev.filter((d) => d !== currentStr);
-        } else {
-          const base =
-            prev.length > 0
-              ? prev
-              : selectedDate
-                ? [selectedDate.format("YYYY-MM-DD")]
-                : [];
-          next = base.includes(currentStr) ? base : [...base, currentStr];
-        }
-        return [...new Set(next)].sort();
-      });
-
-      setSelectedDate(current);
-      setSelectionRange(null);
-      setCustomRateRange(null);
-      setBlockRange(null);
-      setReleaseRange(null);
-      // setIsDrawerOpen(true);
-      return;
-    }
-
-    isMouseDownRef.current = true;
-    dragAnchorRef.current = current;
-    shiftAnchorRef.current = current;
-    isDraggingRef.current = false;
-    setIsMouseDown(true);
-    setDragAnchor(current);
-
-    setSelectedCustomDates([currentStr]);
     setSelectedDate(current);
-    setSelectionRange([current, current]);
-  };
-
-  const handleCellMouseEnter = (current) => {
-    if (!isMouseDownRef.current || !dragAnchorRef.current) return;
-    if (!current || current.isBefore(dayjs(), "day")) return; // Prevent drag range into past
-    if (!current.isSame(dragAnchorRef.current, "day")) {
-      isDraggingRef.current = true;
-    }
-    const anchor = dragAnchorRef.current;
-    const start = current.isBefore(anchor, "day") ? current : anchor;
-    const end = current.isBefore(anchor, "day") ? anchor : current;
-    setSelectionRange([start, end]);
+    setSelectionRange(null);
+    setCustomRateRange(null);
+    setBlockRange(null);
+    setReleaseRange(null);
   };
 
   // Touch start only records the candidate cell; selection happens on touchend if it was a tap
@@ -1898,7 +1824,6 @@ const PropertyCalendarPage = () => {
         data-date={dateStr}
         data-calendar-cell="true"
         onMouseDown={isPast ? undefined : (e) => handleCellMouseDown(current, e)}
-        onMouseEnter={isPast ? undefined : () => handleCellMouseEnter(current)}
         onTouchStart={isPast ? undefined : (e) => handleCellTouchStart(current, e)}
         onClick={
           isPast
@@ -2748,7 +2673,6 @@ const PropertyCalendarPage = () => {
                       type="button"
                       onClick={() => {
                         setSelectionRange(null);
-                        setDragAnchor(null);
                       }}
                       className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-white rounded-xl transition-all cursor-pointer"
                       title="Clear selection"
@@ -2849,7 +2773,6 @@ const PropertyCalendarPage = () => {
                     !date ||
                     date.isBefore(dayjs(), "day") ||
                     isShiftSelectingRef.current ||
-                    isDraggingRef.current ||
                     selectedCustomDates.length > 1
                   ) {
                     return;
@@ -3091,7 +3014,6 @@ const PropertyCalendarPage = () => {
                   type="button"
                   onClick={() => {
                     setSelectionRange(null);
-                    setDragAnchor(null);
                   }}
                   className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-all cursor-pointer"
                   title="Deselect range"
@@ -3539,12 +3461,11 @@ const PropertyCalendarPage = () => {
               <div className="space-y-2.5 text-xs text-slate-600">
                 <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-3">
                   <p className="font-semibold text-amber-950">
-                    💡 Click or Drag to Inspect
+                    💡 Click a Date to Inspect
                   </p>
                   <p className="text-[11px] text-amber-800/90 mt-1 leading-relaxed">
-                    Click any single date or drag across multiple dates on the
-                    calendar to instantly view rates, set custom pricing, or
-                    block/release inventory.
+                    Click any date on the calendar to view rates, set custom
+                    pricing, or block/release inventory.
                   </p>
                 </div>
                 <div className="bg-slate-50 border border-slate-200/70 rounded-2xl p-3 space-y-2">
