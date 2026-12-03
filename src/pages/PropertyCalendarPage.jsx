@@ -103,54 +103,58 @@ const PropertyCalendarPage = () => {
   const touchHasMovedRef = useRef(false);
   const touchStartPosRef = useRef({ x: 0, y: 0 });
   const lastTouchEndTimeRef = useRef(0);
+  // Cell click and Calendar onSelect both fire for one click. Ignore the second.
+  const selectClickGuardRef = useRef(false);
 
   // Movement (px) beyond which a touch is treated as a scroll, not a tap
   const TOUCH_TAP_SLOP = 10;
 
-  // Select a full inclusive range between two dates
-  const applyDateRange = (a, b) => {
-    const start = b.isBefore(a, "day") ? b : a;
-    const end = b.isBefore(a, "day") ? a : b;
-    const rangeDates = [];
-    let curr = start.clone();
-    while (curr.isBefore(end, "day") || curr.isSame(end, "day")) {
-      rangeDates.push(curr.format("YYYY-MM-DD"));
-      curr = curr.add(1, "day");
-    }
-    shiftAnchorRef.current = start;
-    setSelectedCustomDates(rangeDates);
-    setSelectedDate(start);
-    setSelectionRange([start, end]);
-    setCustomRateRange([start, end]);
-    setBlockRange([start, end]);
-    setReleaseRange([start, end]);
-  };
-
-  // Tap-to-select: first tap picks a date, a second tap on another date selects the range
-  const handleTapSelect = (date) => {
-    if (!date || date.isBefore(dayjs(), "day")) return;
-    const dStr = date.format("YYYY-MM-DD");
-    if (
-      selectedCustomDates.length === 1 &&
-      selectedCustomDates[0] !== dStr
-    ) {
-      applyDateRange(dayjs(selectedCustomDates[0]), date);
-      return;
-    }
-    handleSelectDate(date);
+  const clearDateSelection = () => {
+    shiftAnchorRef.current = null;
+    setSelectedDate(null);
+    setSelectedCustomDates([]);
+    setSelectionRange(null);
+    setCustomRateRange(null);
+    setBlockRange(null);
+    setReleaseRange(null);
   };
 
   const handleSelectDate = (date) => {
     if (!date || date.isBefore(dayjs(), "day")) return;
     const dStr = date.format("YYYY-MM-DD");
-    shiftAnchorRef.current = date;
-    setSelectedDate(date);
-    setSelectedCustomDates([dStr]);
-    setSelectionRange([date, date]);
-    setCustomRateRange([date, date]);
-    setBlockRange([date, date]);
-    setReleaseRange([date, date]);
-    // setIsDrawerOpen(true);
+    if (selectClickGuardRef.current) return;
+    selectClickGuardRef.current = true;
+    queueMicrotask(() => {
+      selectClickGuardRef.current = false;
+    });
+
+    const alreadySelected = selectedCustomDates.includes(dStr);
+    const next = alreadySelected
+      ? selectedCustomDates.filter((d) => d !== dStr)
+      : [...selectedCustomDates, dStr].sort();
+
+    if (next.length === 0) {
+      clearDateSelection();
+      return;
+    }
+
+    const focus = alreadySelected ? dayjs(next[next.length - 1]) : date;
+    shiftAnchorRef.current = focus;
+    setSelectedDate(focus);
+    setSelectedCustomDates(next);
+
+    if (next.length === 1) {
+      setSelectionRange([focus, focus]);
+      setCustomRateRange([focus, focus]);
+      setBlockRange([focus, focus]);
+      setReleaseRange([focus, focus]);
+      return;
+    }
+
+    setSelectionRange(null);
+    setCustomRateRange(null);
+    setBlockRange(null);
+    setReleaseRange(null);
   };
 
   // Range Actions state
@@ -1077,7 +1081,7 @@ const PropertyCalendarPage = () => {
 
       // Suppress the synthesized click that follows a tap
       lastTouchEndTimeRef.current = Date.now();
-      handleTapSelect(anchor);
+      handleSelectDate(anchor);
     };
 
     window.addEventListener("touchmove", handleGlobalTouchMove, { passive: true });
@@ -2772,8 +2776,7 @@ const PropertyCalendarPage = () => {
                   if (
                     !date ||
                     date.isBefore(dayjs(), "day") ||
-                    isShiftSelectingRef.current ||
-                    selectedCustomDates.length > 1
+                    isShiftSelectingRef.current
                   ) {
                     return;
                   }
@@ -3461,11 +3464,12 @@ const PropertyCalendarPage = () => {
               <div className="space-y-2.5 text-xs text-slate-600">
                 <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-3">
                   <p className="font-semibold text-amber-950">
-                    💡 Click a Date to Inspect
+                    💡 Click Dates to Inspect
                   </p>
                   <p className="text-[11px] text-amber-800/90 mt-1 leading-relaxed">
-                    Click any date on the calendar to view rates, set custom
-                    pricing, or block/release inventory.
+                    Click dates to select more than one. Click a selected date
+                    again to remove it, then set pricing or block/release
+                    inventory.
                   </p>
                 </div>
                 <div className="bg-slate-50 border border-slate-200/70 rounded-2xl p-3 space-y-2">
