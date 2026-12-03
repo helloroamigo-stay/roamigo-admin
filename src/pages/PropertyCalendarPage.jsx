@@ -105,12 +105,18 @@ const PropertyCalendarPage = () => {
   const lastTouchEndTimeRef = useRef(0);
   // Cell click and Calendar onSelect both fire for one click. Ignore the second.
   const selectClickGuardRef = useRef(false);
+  // Latest selection, updated inside the toggle so a second tap is not stuck on a stale render.
+  const selectedCustomDatesRef = useRef(selectedCustomDates);
+  selectedCustomDatesRef.current = selectedCustomDates;
 
-  // Movement (px) beyond which a touch is treated as a scroll, not a tap
+  // Movement (px) beyond which a touch is treated as a scroll, not a tap.
+  // Mobile browsers also emit a click ~300ms after touchend; ignore it for this long.
   const TOUCH_TAP_SLOP = 10;
+  const TOUCH_CLICK_SUPPRESS_MS = 700;
 
   const clearDateSelection = () => {
     shiftAnchorRef.current = null;
+    selectedCustomDatesRef.current = [];
     setSelectedDate(null);
     setSelectedCustomDates([]);
     setSelectionRange(null);
@@ -128,10 +134,12 @@ const PropertyCalendarPage = () => {
       selectClickGuardRef.current = false;
     });
 
-    const alreadySelected = selectedCustomDates.includes(dStr);
+    const currentDates = selectedCustomDatesRef.current;
+    const alreadySelected = currentDates.includes(dStr);
     const next = alreadySelected
-      ? selectedCustomDates.filter((d) => d !== dStr)
-      : [...selectedCustomDates, dStr].sort();
+      ? currentDates.filter((d) => d !== dStr)
+      : [...currentDates, dStr].sort();
+    selectedCustomDatesRef.current = next;
 
     if (next.length === 0) {
       clearDateSelection();
@@ -1081,11 +1089,12 @@ const PropertyCalendarPage = () => {
 
       // Suppress the synthesized click that follows a tap
       lastTouchEndTimeRef.current = Date.now();
+      if (e.cancelable) e.preventDefault();
       handleSelectDate(anchor);
     };
 
     window.addEventListener("touchmove", handleGlobalTouchMove, { passive: true });
-    window.addEventListener("touchend", handleGlobalTouchEnd);
+    window.addEventListener("touchend", handleGlobalTouchEnd, { passive: false });
     window.addEventListener("touchcancel", handleGlobalTouchEnd);
 
     return () => {
@@ -1833,7 +1842,8 @@ const PropertyCalendarPage = () => {
           isPast
             ? undefined
             : (e) => {
-              if (Date.now() - lastTouchEndTimeRef.current < 400) return;
+              if (isTouchDraggingRef.current) return;
+              if (Date.now() - lastTouchEndTimeRef.current < TOUCH_CLICK_SUPPRESS_MS) return;
               if (
                 e.shiftKey ||
                 e.ctrlKey ||
@@ -2776,7 +2786,9 @@ const PropertyCalendarPage = () => {
                   if (
                     !date ||
                     date.isBefore(dayjs(), "day") ||
-                    isShiftSelectingRef.current
+                    isShiftSelectingRef.current ||
+                    isTouchDraggingRef.current ||
+                    Date.now() - lastTouchEndTimeRef.current < TOUCH_CLICK_SUPPRESS_MS
                   ) {
                     return;
                   }
