@@ -368,7 +368,8 @@ Early check-in and late check-out is subject to availability (at an additional f
 
     try {
       setUploadingPdf(true);
-      const res = await uploadAPI.uploadMealPdf(file);
+      // Pass property id in edit mode so the PDF is saved on the listing immediately.
+      const res = await uploadAPI.uploadMealPdf(file, isEditMode ? id : undefined);
       const filePath =
         res.data?.url ||
         res.data?.pdfUrl ||
@@ -376,11 +377,15 @@ Early check-in and late check-out is subject to availability (at an additional f
         res.pdfUrl ||
         res.url ||
         "";
+      if (!filePath) {
+        message.error("Upload succeeded but no file URL was returned.");
+        return;
+      }
       const isImage = file.type.startsWith("image/");
       setForm((prev) => ({
         ...prev,
         mealsPdf: filePath,
-        mealsImage: isImage ? filePath : prev.mealsImage,
+        mealsImage: isImage ? filePath : "",
       }));
       message.success(
         `Meal menu ${isImage ? "image" : "PDF"} uploaded successfully!`
@@ -389,6 +394,7 @@ Early check-in and late check-out is subject to availability (at an additional f
       message.error(err.message || "File upload failed.");
     } finally {
       setUploadingPdf(false);
+      if (e.target) e.target.value = "";
     }
   };
 
@@ -1289,10 +1295,33 @@ Early check-in and late check-out is subject to availability (at an additional f
                           </div>
                         )}
                         {(form.mealsPdf || form.mealsImage) && (
-                          <span className="text-xs text-emerald-700 font-bold flex items-center gap-1">
-                            <Check className="w-4 h-4" />
-                            <span>Menu File Attached</span>
-                          </span>
+                          <div className="flex items-center gap-3">
+                            <span className="text-xs text-emerald-700 font-bold flex items-center gap-1">
+                              <Check className="w-4 h-4" />
+                              <span>Menu File Attached</span>
+                            </span>
+                            <a
+                              href={getFullUploadUrl(form.mealsPdf || form.mealsImage)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-xs font-semibold text-brand-700 hover:underline"
+                            >
+                              Open menu
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  mealsPdf: "",
+                                  mealsImage: "",
+                                }))
+                              }
+                              className="text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
