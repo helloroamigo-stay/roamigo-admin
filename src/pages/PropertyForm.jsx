@@ -180,7 +180,7 @@ Early check-in and late check-out is subject to availability (at an additional f
   const fetchMetadata = async () => {
     try {
       const [providersRes, citiesRes, collectionsRes] = await Promise.all([
-        adminAPI.getProviders(),
+        adminAPI.getProviders({ limit: 1000 }),
         adminAPI.getCities(),
         adminAPI.getCollections(),
       ]);
